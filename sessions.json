@@ -1,0 +1,23 @@
+[
+    {
+        "charger_id": "CHARGER_001",
+        "transaction_id": "TXN_1001",
+        "energy_kwh": 2.0
+    },
+    {
+        "charger_id": "CHARGER_001",
+        "transaction_id": "TXN_1001",
+        "energy_kwh": 2.0,
+        "duration_seconds": 10.06,
+        "completed_at": "2026-06-04T15:38:12.533810"
+    },
+    {
+        "charger_id": "CHARGER_001",
+        "transaction_id": "TXN_1001",
+        "energy_kwh": 2.0,
+        "price_per_kwh": 0.36,
+        "total_cost": 0.72,
+        "duration_seconds": 10.07,
+        "completed_at": "2026-06-05T12:56:41.004208"
+    }
+]
