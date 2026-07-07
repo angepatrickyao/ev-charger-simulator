@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EV Charger CSMS Dashboard</title>
+    <style>
+        :root {
+            --bg: #f4f7fb;
+            --panel: #ffffff;
+            --ink: #1c2430;
+            --muted: #667085;
+            --line: #d8dee8;
+            --green: #12805c;
+            --blue: #1769aa;
+            --amber: #b76e00;
+            --red: #b42318;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            font-family: Arial, Helvetica, sans-serif;
+            color: var(--ink);
+            background: var(--bg);
+        }
+
+        header {
+            border-bottom: 1px solid var(--line);
+            background: var(--panel);
+        }
+
+        .header-inner {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            width: min(1180px, calc(100% - 32px));
+            margin: 0 auto;
+            padding: 18px 0;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 24px;
+            font-weight: 700;
+            letter-spacing: 0;
+        }
+
+        .refresh {
+            color: var(--muted);
+            font-size: 14px;
+            white-space: nowrap;
+        }
+
+        main {
+            width: min(1180px, calc(100% - 32px));
+            margin: 0 auto;
+            padding: 24px 0 36px;
+        }
+
+        .summary-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 14px;
+            margin-bottom: 18px;
+        }
+
+        .metric,
+        .state-panel,
+        .table-panel {
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: var(--panel);
+        }
+
+        .metric {
+            padding: 16px;
+        }
+
+        .label {
+            color: var(--muted);
+            font-size: 13px;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+
+        .value {
+            margin-top: 10px;
+            font-size: 30px;
+            font-weight: 700;
+            line-height: 1.1;
+        }
+
+        .layout {
+            display: grid;
+            grid-template-columns: 340px minmax(0, 1fr);
+            gap: 18px;
+        }
+
+        .state-panel,
+        .table-panel {
+            overflow: hidden;
+        }
+
+        .panel-title {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 16px;
+            border-bottom: 1px solid var(--line);
+        }
+
+        h2 {
+            margin: 0;
+            font-size: 18px;
+            letter-spacing: 0;
+        }
+
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            min-height: 28px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            color: #ffffff;
+            background: var(--muted);
+            font-size: 13px;
+            font-weight: 700;
+        }
+
+        .status-available,
+        .status-booted {
+            background: var(--green);
+        }
+
+        .status-charging {
+            background: var(--blue);
+        }
+
+        .status-preparing,
+        .status-finishing {
+            background: var(--amber);
+        }
+
+        .state-list {
+            display: grid;
+            gap: 14px;
+            padding: 16px;
+        }
+
+        .state-row {
+            display: grid;
+            gap: 4px;
+        }
+
+        .state-value {
+            min-height: 22px;
+            font-size: 16px;
+            font-weight: 700;
+            overflow-wrap: anywhere;
+        }
+
+        .table-wrap {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 680px;
+        }
+
+        th,
+        td {
+            padding: 13px 16px;
+            border-bottom: 1px solid var(--line);
+            text-align: left;
+            font-size: 14px;
+        }
+
+        th {
+            color: var(--muted);
+            font-size: 12px;
+            text-transform: uppercase;
+            background: #f8fafc;
+        }
+
+        tbody tr:last-child td {
+            border-bottom: 0;
+        }
+
+        .empty {
+            padding: 28px 16px;
+            color: var(--muted);
+        }
+
+        .error {
+            color: var(--red);
+            font-weight: 700;
+        }
+
+        @media (max-width: 860px) {
+            .summary-grid,
+            .layout {
+                grid-template-columns: 1fr;
+            }
+
+            .header-inner {
+                align-items: flex-start;
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="header-inner">
+            <h1>EV Charger CSMS Dashboard</h1>
+            <div class="refresh" id="last-updated">Waiting for data</div>
+        </div>
+    </header>
+
+    <main>
+        <section class="summary-grid" aria-label="Charging metrics">
+            <div class="metric">
+                <div class="label">Sessions</div>
+                <div class="value" id="total-sessions">0</div>
+            </div>
+            <div class="metric">
+                <div class="label">Energy</div>
+                <div class="value"><span id="total-energy">0.00</span> kWh</div>
+            </div>
+            <div class="metric">
+                <div class="label">Revenue</div>
+                <div class="value">$<span id="total-revenue">0.00</span></div>
+            </div>
+            <div class="metric">
+                <div class="label">Avg Duration</div>
+                <div class="value"><span id="avg-duration">0</span>s</div>
+            </div>
+        </section>
+
+        <section class="layout">
+            <aside class="state-panel">
+                <div class="panel-title">
+                    <h2>Charger State</h2>
+                    <span class="status-pill" id="status-pill">Unknown</span>
+                </div>
+                <div class="state-list">
+                    <div class="state-row">
+                        <div class="label">Charger ID</div>
+                        <div class="state-value" id="charger-id">Not connected</div>
+                    </div>
+                    <div class="state-row">
+                        <div class="label">Active Transaction</div>
+                        <div class="state-value" id="active-transaction">None</div>
+                    </div>
+                    <div class="state-row">
+                        <div class="label">Latest Energy</div>
+                        <div class="state-value"><span id="latest-energy">0.00</span> kWh</div>
+                    </div>
+                    <div class="state-row">
+                        <div class="label">Power</div>
+                        <div class="state-value"><span id="latest-power">0.00</span> kW</div>
+                    </div>
+                    <div class="state-row">
+                        <div class="label">Last Heartbeat</div>
+                        <div class="state-value" id="last-heartbeat">None</div>
+                    </div>
+                </div>
+            </aside>
+
+            <section class="table-panel">
+                <div class="panel-title">
+                    <h2>Completed Sessions</h2>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Charger</th>
+                                <th>Transaction</th>
+                                <th>Energy</th>
+                                <th>Cost</th>
+                                <th>Duration</th>
+                                <th>Completed</th>
+                            </tr>
+                        </thead>
+                        <tbody id="sessions-body"></tbody>
+                    </table>
+                    <div class="empty" id="empty-message">No sessions yet.</div>
+                </div>
+            </section>
+        </section>
+    </main>
+
+    <script>
+        const money = new Intl.NumberFormat("en-US", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+        });
+
+        function text(id, value) {
+            document.getElementById(id).textContent = value;
+        }
+
+        function formatNumber(value, digits = 2) {
+            return Number(value || 0).toFixed(digits);
+        }
+
+        function formatDate(value) {
+            if (!value) {
+                return "None";
+            }
+
+            const date = new Date(value);
+            if (Number.isNaN(date.getTime())) {
+                return value;
+            }
+
+            return date.toLocaleString();
+        }
+
+        function statusClass(status) {
+            return `status-pill status-${String(status || "unknown").toLowerCase()}`;
+        }
+
+        async function getJson(url) {
+            const response = await fetch(url);
+            if (!response.ok) {
+                throw new Error(`${url} returned ${response.status}`);
+            }
+
+            return response.json();
+        }
+
+        function renderMetrics(metrics) {
+            text("total-sessions", metrics.total_sessions || 0);
+            text("total-energy", formatNumber(metrics.total_energy_kwh));
+            text("total-revenue", money.format(metrics.total_revenue || 0));
+            text("avg-duration", Math.round(metrics.average_duration_seconds || 0));
+        }
+
+        function renderState(state) {
+            const status = state.status || "Unknown";
+            const pill = document.getElementById("status-pill");
+
+            pill.textContent = status;
+            pill.className = statusClass(status);
+
+            text("charger-id", state.charger_id || "Not connected");
+            text("active-transaction", state.active_transaction_id || "None");
+            text("latest-energy", formatNumber(state.latest_energy_kwh));
+            text("latest-power", formatNumber(state.latest_power_kw));
+            text("last-heartbeat", formatDate(state.last_heartbeat));
+        }
+
+        function renderSessions(sessions) {
+            const body = document.getElementById("sessions-body");
+            const empty = document.getElementById("empty-message");
+
+            body.innerHTML = "";
+            empty.style.display = sessions.length ? "none" : "block";
+
+            sessions.slice().reverse().forEach((session) => {
+                const row = document.createElement("tr");
+                row.innerHTML = `
+                    <td>${session.charger_id || ""}</td>
+                    <td>${session.transaction_id || ""}</td>
+                    <td>${formatNumber(session.energy_kwh)} kWh</td>
+                    <td>$${money.format(session.total_cost || 0)}</td>
+                    <td>${Math.round(session.duration_seconds || 0)}s</td>
+                    <td>${formatDate(session.completed_at)}</td>
+                `;
+                body.appendChild(row);
+            });
+        }
+
+        async function refreshDashboard() {
+            try {
+                const [metrics, state, sessions] = await Promise.all([
+                    getJson("/metrics"),
+                    getJson("/charger-state"),
+                    getJson("/sessions")
+                ]);
+
+                renderMetrics(metrics);
+                renderState(state);
+                renderSessions(sessions);
+                text("last-updated", `Updated ${new Date().toLocaleTimeString()}`);
+            } catch (error) {
+                const lastUpdated = document.getElementById("last-updated");
+                lastUpdated.innerHTML = `<span class="error">${error.message}</span>`;
+            }
+        }
+
+        refreshDashboard();
+        setInterval(refreshDashboard, 2000);
+    </script>
+</body>
+</html>

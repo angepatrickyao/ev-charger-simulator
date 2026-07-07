@@ -1,5 +1,9 @@
+import os
 import requests
 import time
+from datetime import datetime
+
+SERVER_URL = os.environ.get("SERVER_URL", "http://127.0.0.1:8000")
 
 def create_boot_notification(charger_id):
     message = {
@@ -48,7 +52,7 @@ def send_status(charger_id, status):
     status_message = create_status_notification(charger_id, status)
 
     response = requests.post(
-        "http://127.0.0.1:8000/status",
+        f"{SERVER_URL}/status",
         json=status_message
     )
 
@@ -59,7 +63,7 @@ def send_transaction_event(charger_id, transaction_id, event_type):
     transaction_message = create_transaction_event(charger_id, transaction_id, event_type)
 
     response = requests.post(
-        "http://127.0.0.1:8000/transaction",
+        f"{SERVER_URL}/transaction",
         json=transaction_message
     )
 
@@ -75,70 +79,72 @@ def send_meter_values(charger_id, transaction_id, energy_kwh, power_kw):
     )
     
     response = requests.post(
-        "http://127.0.0.1:8000/meter-values",
+        f"{SERVER_URL}/meter-values",
         json=meter_values_message
     )
 
     print("MeterValues response:")
     print(response.json())
 
+def main():
+    charger_id = "CHARGER_001"
 
-charger_id = "CHARGER_001"
+    # BootMessage
+    boot_message = create_boot_notification(charger_id)
 
-# BootMessage
-boot_message = create_boot_notification(charger_id)
+    response = requests.post(
+        f"{SERVER_URL}/boot",
+        json=boot_message
+    )
 
-response = requests.post(
-    "http://127.0.0.1:8000/boot", 
-    json=boot_message
-)
+    print("Server response:")
+    print(response.json())
 
-print("Server response:")
-print(response.json())
+    # HeartbeatMessage
+    heartbeat_message = create_heartbeat(charger_id)
 
+    heartbeat_response = requests.post(
+        f"{SERVER_URL}/heartbeat",
+        json=heartbeat_message
+    )
 
-# HeartbeatMessage
-heartbeat_message = create_heartbeat(charger_id)
+    print("Heartbeat response:")
+    print(heartbeat_response.json())
 
-heartbeat_response = requests.post(
-    "http://127.0.0.1:8000/heartbeat",
-    json=heartbeat_message
-)
+    # StatusMessage
+    status_message = create_status_notification(charger_id, "Available")
 
-print("Heartbeat response:")
-print(heartbeat_response.json())
+    status_response = requests.post(
+        f"{SERVER_URL}/status",
+        json=status_message
+    )
 
+    print("Status response:")
+    print(status_response.json())
 
-# StatusMessage
-status_message = create_status_notification(charger_id, "Available")
+    # TransactionMessage
+    transaction_id = "TXN_" + datetime.now().strftime("%Y%m%d_%H%M%S")
 
-status_response = requests.post(
-    "http://127.0.0.1:8000/status",
-    json=status_message
-)
-
-print("Status response:")
-print(status_response.json())
-
-#TransactionMessage
-transaction_id = "TXN_1001"
-
-send_status(charger_id, "Preparing")
-time.sleep(2)
-
-send_transaction_event(charger_id, transaction_id, "Started")
-send_status(charger_id, "Charging")
-
-power_kw = 7.2
-energy_kwh = 0.0
-
-for _ in range(5):
-    energy_kwh += 0.4
-    send_meter_values(charger_id, transaction_id, round(energy_kwh, 2), power_kw)
+    send_status(charger_id, "Preparing")
     time.sleep(2)
 
-send_status(charger_id, "Finishing")
-send_transaction_event(charger_id, transaction_id, "Ended")
-time.sleep(2)
+    send_transaction_event(charger_id, transaction_id, "Started")
+    send_status(charger_id, "Charging")
 
-send_status(charger_id, "Available")
+    power_kw = 7.2
+    energy_kwh = 0.0
+
+    for _ in range(5):
+        energy_kwh += 0.4
+        send_meter_values(charger_id, transaction_id, round(energy_kwh, 2), power_kw)
+        time.sleep(2)
+
+    send_status(charger_id, "Finishing")
+    send_transaction_event(charger_id, transaction_id, "Ended")
+    time.sleep(2)
+
+    send_status(charger_id, "Available")
+
+
+if __name__ == "__main__":
+    main()

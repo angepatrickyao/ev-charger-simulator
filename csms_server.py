@@ -1,10 +1,23 @@
 from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse
 import json
-from datetime import datetime
+from datetime import datetime, timezone
+from pathlib import Path
 
-SESSIONS_FILE = "sessions.json"
+BASE_DIR = Path(__file__).parent
+SESSIONS_FILE = BASE_DIR / "sessions.json"
+DASHBOARD_FILE = BASE_DIR / "dashboard.html"
+
 latest_meter_values = {}
 active_transactions = {}
+charger_state = {
+    "charger_id": None,
+    "status": "Unknown",
+    "last_heartbeat": None,
+    "active_transaction_id": None,
+    "latest_energy_kwh": 0,
+    "latest_power_kw": 0
+}
 
 def load_sessions():
     try:
@@ -26,10 +39,17 @@ def home():
         "message": "CSMS Server Running"
     }
 
+@app.get("/dashboard")
+def dashboard():
+    return FileResponse(DASHBOARD_FILE)
+
 @app.get("/sessions")
 def get_sessions():
     return load_sessions()
 
+@app.get("/charger-state")
+def get_charger_state():
+    return charger_state
 
 # Metrics endpoint
 @app.get("/metrics")
@@ -63,6 +83,9 @@ def get_metrics():
 async def receive_boot_notification(request: Request):
     data = await request.json()
 
+    charger_state["charger_id"] = data.get("charger_id")
+    charger_state["status"] = "Booted"
+
     print("\nReceived BootNotification:")
     print(data)
 
@@ -75,18 +98,25 @@ async def receive_boot_notification(request: Request):
 @app.post("/heartbeat")
 async def receive_heartbeat(request: Request):
     data = await request.json()
+    current_time = datetime.now(timezone.utc).isoformat()
+
+    charger_state["charger_id"] = data.get("charger_id")
+    charger_state["last_heartbeat"] = current_time
 
     print("\nReceived Heartbeat:")
     print(data)
 
     return {
-        "current_time": "2026-05-20T15:30:00Z"
+        "current_time": current_time
     }
 
 # Status endpoint
 @app.post("/status")
 async def receive_status_notification(request: Request):
     data = await request.json()
+
+    charger_state["charger_id"] = data.get("charger_id")
+    charger_state["status"] = data.get("status", "Unknown")
 
     print("\nReceived StatusNotification:")
     print(data)
@@ -107,6 +137,8 @@ async def receive_transaction_notification(request: Request):
             "charger_id": data["charger_id"],
             "started_at": datetime.now()
         }
+        charger_state["charger_id"] = data["charger_id"]
+        charger_state["active_transaction_id"] = transaction_id
     elif data["event_type"] == "Ended":
         sessions = load_sessions()
 
@@ -138,6 +170,8 @@ async def receive_transaction_notification(request: Request):
         if transaction_id in active_transactions:
             del active_transactions[transaction_id]
 
+        charger_state["active_transaction_id"] = None
+
     print("\nReceived TransactionNotification:")
     print(data)
 
@@ -150,6 +184,10 @@ async def receive_meter_values(request: Request):
     data = await request.json()
 
     latest_meter_values[data["transaction_id"]] = data["energy_kwh"]
+    charger_state["charger_id"] = data.get("charger_id")
+    charger_state["active_transaction_id"] = data.get("transaction_id")
+    charger_state["latest_energy_kwh"] = data.get("energy_kwh", 0)
+    charger_state["latest_power_kw"] = data.get("power_kw", 0)
 
     print("\nReceived MeterValues:")
     print(data)
